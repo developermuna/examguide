@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   Download,
+  Loader2,
   LogOut,
   Monitor,
   Moon,
@@ -9,10 +11,17 @@ import {
   Sun,
   Trash2,
   Upload,
+  WifiOff,
 } from 'lucide-react';
 import { Avatar } from '../components/Avatar';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { EXAM_TRACK_OPTIONS } from '../data/seed';
+import {
+  formatBytes,
+  getOfflinePackStatus,
+  warmAllOfflineStudyContent,
+  type OfflinePackStatus,
+} from '../lib/offlineCache';
 import { exportWorkspaceJson, parseImportedWorkspace } from '../lib/storage';
 import type {
   ExamTrackId,
@@ -41,7 +50,34 @@ export function SettingsView({
   const [draft, setDraft] = useState<StudentProfile>(workspace.profile);
   const [notice, setNotice] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [offlineStatus, setOfflineStatus] = useState<OfflinePackStatus | null>(null);
+  const [cachingOffline, setCachingOffline] = useState(false);
+  const [offlineProgress, setOfflineProgress] = useState<{ done: number; total: number } | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void getOfflinePackStatus(workspace).then((st) => {
+      if (active) setOfflineStatus(st);
+    });
+    return () => {
+      active = false;
+    };
+  }, [workspace]);
+
+  const handleSaveAllOffline = async () => {
+    setCachingOffline(true);
+    try {
+      const updated = await warmAllOfflineStudyContent(workspace, (done, total) => {
+        setOfflineProgress({ done, total });
+      });
+      setOfflineStatus(updated);
+      notify(`Offline pack ready: ${updated.cachedPdfs} PYQ PDFs, ${updated.cachedNotes} notes & ${updated.cachedQuizQuestions.toLocaleString()} MCQs.`);
+    } finally {
+      setCachingOffline(false);
+      setOfflineProgress(null);
+    }
+  };
 
   const notify = (msg: string) => {
     setNotice(msg);
@@ -259,6 +295,77 @@ export function SettingsView({
           </div>
           <PWAInstallButton />
         </div>
+      </section>
+
+      {/* Offline Study Pack */}
+      <section className="ui-card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <h3 className="font-display text-base font-bold text-[var(--text-primary)] flex items-center gap-2">
+              {offlineStatus?.ready ? (
+                <CheckCircle2 className="h-4 w-4 text-[var(--text-onyx)]" />
+              ) : (
+                <WifiOff className="h-4 w-4 text-[var(--text-muted)]" />
+              )}
+              <span>Offline study storage</span>
+            </h3>
+            <p className="text-xs text-[var(--text-muted)]">
+              All study notes, PYQ question paper PDFs, and module quizzes are cached in browser storage so they open instantly without internet.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={cachingOffline || offlineStatus?.supported === false}
+            onClick={() => void handleSaveAllOffline()}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[18px] bg-[#0a0a0a] dark:bg-[#fafafa] px-4 text-xs font-semibold text-[#fafafa] dark:text-[#0a0a0a] hover:opacity-90 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+          >
+            {cachingOffline ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+            <span>
+              {cachingOffline && offlineProgress
+                ? `Caching ${offlineProgress.done}/${offlineProgress.total}…`
+                : offlineStatus?.ready
+                ? 'Refresh offline pack'
+                : 'Save all offline'}
+            </span>
+          </button>
+        </div>
+
+        {offlineStatus?.supported === false ? (
+          <div className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-xs text-[var(--text-muted)]">
+            Cache Storage is unavailable in this browser mode. Your notes still save to localStorage.
+          </div>
+        ) : offlineStatus ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
+              <div className="mono-label text-[var(--text-muted)] !text-[10px]">PYQ PDFs</div>
+              <div className="mt-1 font-mono text-sm font-semibold text-[var(--text-onyx)] tabular-nums">
+                {offlineStatus.cachedPdfs} / {offlineStatus.totalPdfs}
+              </div>
+            </div>
+            <div className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
+              <div className="mono-label text-[var(--text-muted)] !text-[10px]">Study Notes</div>
+              <div className="mt-1 font-mono text-sm font-semibold text-[var(--text-onyx)] tabular-nums">
+                {offlineStatus.cachedNotes}
+              </div>
+            </div>
+            <div className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
+              <div className="mono-label text-[var(--text-muted)] !text-[10px]">Quiz MCQs</div>
+              <div className="mt-1 font-mono text-sm font-semibold text-[var(--text-onyx)] tabular-nums">
+                {offlineStatus.cachedQuizQuestions.toLocaleString()}
+              </div>
+            </div>
+            <div className="rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3">
+              <div className="mono-label text-[var(--text-muted)] !text-[10px]">Snapshot</div>
+              <div className="mt-1 font-mono text-sm font-semibold text-[var(--text-onyx)] tabular-nums">
+                {formatBytes(offlineStatus.snapshotBytes)}
+              </div>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       {/* Account, Backup & Data Retention */}

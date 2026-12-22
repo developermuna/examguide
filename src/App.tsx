@@ -7,6 +7,10 @@ import { SpaceBlankCanvas } from './components/SpaceBlankCanvas';
 import { createInitialWorkspace } from './data/seed';
 import { useThemeEffect } from './hooks/useTheme';
 import {
+  syncOfflineStudySnapshot,
+  warmAllOfflineStudyContent,
+} from './lib/offlineCache';
+import {
   clearWorkspaceStorage,
   loadWorkspace,
   saveWorkspace,
@@ -157,6 +161,22 @@ export default function App() {
     }, 300);
     return () => window.clearTimeout(timer);
   }, [workspace]);
+
+  // Keep Service Worker offline study-pack snapshot synced (notes, PYQs, quizzes, syllabus)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void syncOfflineStudySnapshot(workspace);
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [workspace]);
+
+  // Gently pre-cache all 18 PYQ PDFs + study snapshot in the background on startup
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void warmAllOfflineStudyContent(latestWorkspaceRef.current);
+    }, 2400);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Flush pending localStorage writes when mobile tab backgrounds or closes
   useEffect(() => {

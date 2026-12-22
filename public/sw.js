@@ -1,7 +1,11 @@
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const SHELL_CACHE = `examguid-shell-${CACHE_VERSION}`;
 const ASSETS_CACHE = `examguid-assets-${CACHE_VERSION}`;
-const FONTS_CACHE = `examguid-fonts-${CACHE_VERSION}`;
+const FONTS_CACHE = 'examguid-fonts-v1';
+// Persistent caches preserved across app updates so notes, PYQ PDFs & quizzes stay available offline
+const PDF_CACHE = 'examguid-pdfs';
+const STUDY_DATA_CACHE = 'examguid-study-data';
+const STUDY_SNAPSHOT_URL = '/offline-data/study-pack.json';
 
 const SHELL_ASSETS = [
   '/',
@@ -12,8 +16,9 @@ const SHELL_ASSETS = [
   '/apple-touch-icon.png',
 ];
 
-// Automatically injected with all built JS/CSS chunks during `vite build`
+// Automatically injected during `vite build`
 const BUILD_PRECACHE_ASSETS = /* __EXAMGUID_PRECACHE__ */ [];
+const STATIC_PDF_ASSETS = /* __EXAMGUID_PDF_PRECACHE__ */ [];
 
 const OFFLINE_FALLBACK_HTML = `<!doctype html>
 <html lang="en">
@@ -32,11 +37,59 @@ const OFFLINE_FALLBACK_HTML = `<!doctype html>
   <body>
     <div class="card">
       <h1>You are offline</h1>
-      <p>Reconnect once to download the latest app shell. Your saved notes, quizzes, and PYQs stay safe on this device.</p>
+      <p>Reconnect once to download the latest app shell. Your cached study notes, PYQ PDFs, and quizzes stay available on this device.</p>
       <button onclick="location.reload()">Try again</button>
     </div>
   </body>
 </html>`;
+
+/**
+ * Supports HTTP Range requests against a cached PDF Response
+ * so mobile Safari / Chrome embedded PDF viewers render reliably offline.
+ */
+async function serveCachedRangeOrFull(request, cachedResponse) {
+  const rangeHeader = request.headers.get('range');
+  if (!rangeHeader) return cachedResponse;
+
+  try {
+    const match = /bytes=(\d+)-(\d*)/i.exec(rangeHeader);
+    if (!match) return cachedResponse;
+
+    const buffer = await cachedResponse.clone().arrayBuffer();
+    const total = buffer.byteLength;
+    const start = Number(match[1]);
+    const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+
+    if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= total) {
+      return new Response(null, {
+        status: 416,
+        headers: { 'Content-Range': `bytes */${total}` },
+      });
+    }
+
+    const slice = buffer.slice(start, end + 1);
+    const headers = new Headers(cachedResponse.headers);
+    headers.set('Content-Range', `bytes ${start}-${end}/${total}`);
+    headers.set('Content-Length', String(slice.byteLength));
+    headers.set('Accept-Ranges', 'bytes');
+
+    return new Response(slice, {
+      status: 206,
+      statusText: 'Partial Content',
+      headers,
+    });
+  } catch {
+    return cachedResponse;
+  }
+}
+
+function isPdfRequest(url, request) {
+  return (
+    url.pathname.startsWith('/offline-papers/') ||
+    /\.pdf(\?|$)/i.test(url.pathname) ||
+    (request.headers.get('accept') || '').includes('application/pdf')
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -49,6 +102,7 @@ self.addEventListener('install', (event) => {
           })
         )
       );
+
       if (BUILD_PRECACHE_ASSETS.length > 0) {
         const assetsCache = await caches.open(ASSETS_CACHE);
         await Promise.allSettled(
@@ -61,13 +115,26 @@ self.addEventListener('install', (event) => {
           })
         );
       }
+
+      if (STATIC_PDF_ASSETS.length > 0) {
+        const pdfCache = await caches.open(PDF_CACHE);
+        await Promise.allSettled(
+          STATIC_PDF_ASSETS.map(async (url) => {
+            const exists = await pdfCache.match(url);
+            if (!exists) {
+              const res = await fetch(url);
+              if (res.ok) await pdfCache.put(url, res);
+            }
+          })
+        );
+      }
     })()
   );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  const keep = new Set([SHELL_CACHE, ASSETS_CACHE, FONTS_CACHE]);
+  const keep = new Set([SHELL_CACHE, ASSETS_CACHE, FONTS_CACHE, PDF_CACHE, STUDY_DATA_CACHE]);
   event.waitUntil(
     caches
       .keys()
@@ -77,8 +144,76 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  const data = event.data;
+  if (!data || typeof data !== 'object') return;
+
+  if (data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+    return;
+  }
+
+  if (data.type === 'CACHE_STUDY_SNAPSHOT' && typeof data.payload === 'string') {
+    // Guard against accidentally storing gigantic payloads (> 18 MB)
+    if (data.payload.length > 18 * 1024 * 1024) return;
+    event.waitUntil(
+      caches.open(STUDY_DATA_CACHE).then((cache) =>
+        cache.put(
+          STUDY_SNAPSHOT_URL,
+          new Response(data.payload, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'X-Offline-Cached-At': new Date().toISOString(),
+            },
+          })
+        )
+      )
+    );
+    return;
+  }
+
+  if (data.type === 'WARM_PDF_URLS' && Array.isArray(data.urls)) {
+    const urls = data.urls
+      .filter((u) => typeof u === 'string' && /^(\/|https?:\/\/)/i.test(u))
+      .slice(0, 40);
+    event.waitUntil(
+      caches.open(PDF_CACHE).then(async (cache) => {
+        await Promise.allSettled(
+          urls.map(async (u) => {
+            const exists = await cache.match(u);
+            if (exists) return;
+            const res = await fetch(u);
+            if (res.ok) await cache.put(u, res);
+          })
+        );
+      })
+    );
+    return;
+  }
+
+  if (data.type === 'GET_OFFLINE_STATUS' && event.ports && event.ports[0]) {
+    const replyPort = event.ports[0];
+    event.waitUntil(
+      (async () => {
+        try {
+          const [assetsKeys, pdfKeys, snapshotRes] = await Promise.all([
+            caches.open(ASSETS_CACHE).then((c) => c.keys()),
+            caches.open(PDF_CACHE).then((c) => c.keys()),
+            caches.open(STUDY_DATA_CACHE).then((c) => c.match(STUDY_SNAPSHOT_URL)),
+          ]);
+          replyPort.postMessage({
+            ok: true,
+            version: CACHE_VERSION,
+            assetsCount: assetsKeys.length,
+            pdfCount: pdfKeys.length,
+            hasStudySnapshot: Boolean(snapshotRes),
+            cachedAt: snapshotRes ? snapshotRes.headers.get('X-Offline-Cached-At') : null,
+          });
+        } catch {
+          replyPort.postMessage({ ok: false });
+        }
+      })()
+    );
   }
 });
 
@@ -93,14 +228,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never intercept API calls — return clean offline JSON when unreachable
+  // Never intercept live API writes/AI endpoints — return crisp offline JSON when unreachable
   if (url.origin === self.location.origin && url.pathname.startsWith('/api/')) {
     event.respondWith(
       fetch(request).catch(
         () =>
           new Response(
             JSON.stringify({
-              error: 'You are currently offline. Saved notes, quizzes, PYQs, and syllabi remain available.',
+              error: 'You are currently offline. Saved study notes, PYQ PDFs, and quizzes remain available.',
               offline: true,
             }),
             {
@@ -109,6 +244,46 @@ self.addEventListener('fetch', (event) => {
             }
           )
       )
+    );
+    return;
+  }
+
+  // Offline study snapshot JSON — CacheFirst (always kept fresh by app sync)
+  if (url.origin === self.location.origin && url.pathname.startsWith('/offline-data/')) {
+    event.respondWith(
+      caches.open(STUDY_DATA_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        return new Response(JSON.stringify({ error: 'No offline snapshot saved yet.' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      })
+    );
+    return;
+  }
+
+  // Dedicated PDF cache (supports synthetic /offline-papers/*.pdf and same-origin/CORS .pdf files with Range support)
+  if (isPdfRequest(url, request)) {
+    event.respondWith(
+      caches.open(PDF_CACHE).then(async (cache) => {
+        const cached = await cache.match(url.href) || await cache.match(url.pathname);
+        if (cached) {
+          return serveCachedRangeOrFull(request, cached);
+        }
+        if (url.pathname.startsWith('/offline-papers/')) {
+          return new Response('PDF not yet cached offline.', { status: 404 });
+        }
+        try {
+          const res = await fetch(request);
+          if (res.ok && res.status === 200) {
+            cache.put(url.href, res.clone()).catch(() => undefined);
+          }
+          return res;
+        } catch {
+          return new Response('PDF unavailable offline.', { status: 503 });
+        }
+      })
     );
     return;
   }
@@ -138,7 +313,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin !== self.location.origin) return;
 
-  // CacheFirst for immutable hashed Vite build assets (/assets/*)
+  // CacheFirst for immutable hashed Vite build assets (/assets/*) — covers every lazy route & quiz bank
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.open(ASSETS_CACHE).then(async (cache) => {

@@ -15,8 +15,8 @@ import { MarkdownContent } from '../components/MarkdownContent';
 import { BPUT_LIBRARY_LINKS } from '../data/seed';
 import { createBput5thSemYearPapers } from '../data/bput5thSemYearPapers';
 import {
-  createQuestionPaperPdfBlobUrl,
   downloadQuestionPaperPdf,
+  getCachedQuestionPaperPdfBlobUrl,
   type YearQuestionPaper,
 } from '../lib/questionPaperPdf';
 import type { PYQEntry, SpacePYQItem, StudySpace } from '../types/studyorbit';
@@ -146,12 +146,15 @@ export function PyqView({ spaces, pyqs, showAds = false, onOpenSpace }: PyqViewP
   }, [globalPyqItems, subjectFilter, moduleFilter, yearFilter, query]);
 
   const openPaperPreview = (paper: YearQuestionPaper) => {
-    if (pdfPreview?.url) URL.revokeObjectURL(pdfPreview.url);
-    const url = createQuestionPaperPdfBlobUrl(paper);
-    setPdfPreview({
-      title: `${paper.subject} (${paper.courseCode}) — ${paper.year} Question Paper`,
-      url,
-      paper,
+    void getCachedQuestionPaperPdfBlobUrl(paper).then((url) => {
+      setPdfPreview((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return {
+          title: `${paper.subject} (${paper.courseCode}) — ${paper.year} Question Paper`,
+          url,
+          paper,
+        };
+      });
     });
   };
 

@@ -57,8 +57,8 @@ import {
 import { SpaceToolkit } from './SpaceToolkit';
 import { createBput5thSemYearPapers } from '../data/bput5thSemYearPapers';
 import {
-  createQuestionPaperPdfBlobUrl,
   downloadQuestionPaperPdf,
+  getCachedQuestionPaperPdfBlobUrl,
   type YearQuestionPaper,
 } from '../lib/questionPaperPdf';
 import { buildExpandedSpaceQuizzes } from '../lib/moduleQuizGenerator';
@@ -176,16 +176,17 @@ export function SpaceWorkspace({
   const yearPapers = useMemo(() => createBput5thSemYearPapers(), []);
 
   const openYearPaperPdf = (paper: YearQuestionPaper) => {
-    const url = createQuestionPaperPdfBlobUrl(paper);
     const safeSub = paper.courseCode.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    setPdfPreview((prev) => {
-      if (prev?.isBlob) URL.revokeObjectURL(prev.url);
-      return {
-        title: `${paper.courseCode} ${paper.subject} — ${paper.year} Question Paper PDF`,
-        url,
-        fileName: `bput-5th-sem-${safeSub}-${paper.year}-question-paper.pdf`,
-        isBlob: true,
-      };
+    void getCachedQuestionPaperPdfBlobUrl(paper).then((url) => {
+      setPdfPreview((prev) => {
+        if (prev?.isBlob) URL.revokeObjectURL(prev.url);
+        return {
+          title: `${paper.courseCode} ${paper.subject} — ${paper.year} Question Paper PDF`,
+          url,
+          fileName: `bput-5th-sem-${safeSub}-${paper.year}-question-paper.pdf`,
+          isBlob: true,
+        };
+      });
     });
   };
 

@@ -44,7 +44,7 @@ export default defineConfig(() => {
           }
         },
       },
-      // Inject all built JS/CSS/font chunk paths into dist/sw.js for full offline availability
+      // Inject all built JS/CSS/font chunks and any static PDFs into dist/sw.js for full offline availability
       {
         name: 'inject-sw-precache',
         apply: 'build',
@@ -54,14 +54,24 @@ export default defineConfig(() => {
           const swPath = path.join(distDir, 'sw.js');
           if (!fs.existsSync(swPath)) return;
           const assets = collectAssetPaths(path.join(distDir, 'assets'), distDir);
+          const staticPdfs: string[] = [];
+          const walkPdfs = (dir: string) => {
+            if (!fs.existsSync(dir)) return;
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              if (entry.isDirectory()) walkPdfs(full);
+              else if (/\.pdf$/i.test(entry.name)) {
+                staticPdfs.push(`/${path.relative(distDir, full).replace(/\\/g, '/')}`);
+              }
+            }
+          };
+          walkPdfs(distDir);
           const swContent = fs.readFileSync(swPath, 'utf-8');
           const stamp = Date.now().toString(36);
           const updated = swContent
-            .replace("const CACHE_VERSION = 'v2';", `const CACHE_VERSION = 'v2-${stamp}';`)
-            .replace(
-              '/* __EXAMGUID_PRECACHE__ */ []',
-              JSON.stringify(assets)
-            );
+            .replace("const CACHE_VERSION = 'v3';", `const CACHE_VERSION = 'v3-${stamp}';`)
+            .replace('/* __EXAMGUID_PRECACHE__ */ []', JSON.stringify(assets))
+            .replace('/* __EXAMGUID_PDF_PRECACHE__ */ []', JSON.stringify(staticPdfs));
           fs.writeFileSync(swPath, updated, 'utf-8');
         },
       },

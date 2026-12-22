@@ -203,14 +203,98 @@ function buildQuestionPaperDoc(paper: YearQuestionPaper): jsPDF {
   return doc;
 }
 
-export function createQuestionPaperPdfBlobUrl(paper: YearQuestionPaper): string {
+export const PDF_OFFLINE_CACHE_NAME = 'examguid-pdfs';
+
+export function getOfflinePaperCacheUrl(paper: Pick<YearQuestionPaper, 'id'>): string {
+  return `/offline-papers/${encodeURIComponent(paper.id)}.pdf`;
+}
+
+export function createQuestionPaperPdfBlob(paper: YearQuestionPaper): Blob {
   const doc = buildQuestionPaperDoc(paper);
-  const blob = doc.output('blob');
+  return doc.output('blob');
+}
+
+export function createQuestionPaperPdfBlobUrl(paper: YearQuestionPaper): string {
+  const blob = createQuestionPaperPdfBlob(paper);
   return URL.createObjectURL(blob);
 }
 
+/**
+ * Persists a generated PYQ question paper PDF into the browser's dedicated offline Cache Storage
+ * so it opens and downloads immediately without network access.
+ */
+export async function cacheQuestionPaperPdf(paper: YearQuestionPaper): Promise<boolean> {
+  if (typeof caches === 'undefined') return false;
+  try {
+    const cache = await caches.open(PDF_OFFLINE_CACHE_NAME);
+    const cacheUrl = getOfflinePaperCacheUrl(paper);
+    const existing = await cache.match(cacheUrl);
+    if (existing) return true;
+    const blob = createQuestionPaperPdfBlob(paper);
+    await cache.put(
+      cacheUrl,
+      new Response(blob, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Length': String(blob.size),
+          'Accept-Ranges': 'bytes',
+          'X-Paper-Year': paper.year,
+          'X-Paper-Code': paper.courseCode,
+        },
+      })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reads a PYQ PDF from the offline PDF cache first; generates and caches it if missing.
+ */
+export async function getCachedQuestionPaperPdfBlobUrl(paper: YearQuestionPaper): Promise<string> {
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(PDF_OFFLINE_CACHE_NAME);
+      const cacheUrl = getOfflinePaperCacheUrl(paper);
+      const cached = await cache.match(cacheUrl);
+      if (cached) {
+        const blob = await cached.blob();
+        return URL.createObjectURL(blob);
+      }
+      const blob = createQuestionPaperPdfBlob(paper);
+      await cache.put(
+        cacheUrl,
+        new Response(blob, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Length': String(blob.size),
+            'Accept-Ranges': 'bytes',
+            'X-Paper-Year': paper.year,
+            'X-Paper-Code': paper.courseCode,
+          },
+        })
+      );
+      return URL.createObjectURL(blob);
+    } catch {
+      // Fallback to direct generation if Cache API is blocked
+    }
+  }
+  return createQuestionPaperPdfBlobUrl(paper);
+}
+
 export function downloadQuestionPaperPdf(paper: YearQuestionPaper): void {
-  const doc = buildQuestionPaperDoc(paper);
   const safeSub = paper.courseCode.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  doc.save(`bput-5th-sem-${safeSub}-${paper.year}-question-paper.pdf`);
+  const fileName = `bput-5th-sem-${safeSub}-${paper.year}-question-paper.pdf`;
+  void getCachedQuestionPaperPdfBlobUrl(paper).then((blobUrl) => {
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+  });
 }
