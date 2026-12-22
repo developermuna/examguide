@@ -20,7 +20,18 @@ function normalizeWorkspace(parsed: Partial<WorkspaceState>): WorkspaceState {
       parsed.theme === 'light' || parsed.theme === 'dark' || parsed.theme === 'system'
         ? parsed.theme
         : base.theme,
-    profile: { ...base.profile, ...(parsed.profile || {}), plan: 'free' },
+    profile: (() => {
+      const merged = { ...base.profile, ...(parsed.profile || {}), plan: 'free' as const };
+      if (merged.displayName === 'Ananya Mohanty') {
+        return {
+          ...merged,
+          displayName: 'Monu Kumar',
+          username: merged.username === 'ananya.cse26' ? 'monu.kumar' : merged.username,
+          email: merged.email === 'ananya.mohanty@example.edu' ? 'monu.kumar@example.edu' : merged.email,
+        };
+      }
+      return merged;
+    })(),
     syllabi: Array.isArray(parsed.syllabi) ? parsed.syllabi : base.syllabi,
     notes: Array.isArray(parsed.notes)
       ? parsed.notes

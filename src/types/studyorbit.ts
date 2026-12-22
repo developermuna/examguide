@@ -6,6 +6,7 @@ export type RouteView =
   | 'ai-tutor'
   | 'notes'
   | 'practice'
+  | 'pyq'
   | 'planner'
   | 'messages'
   | 'communities'

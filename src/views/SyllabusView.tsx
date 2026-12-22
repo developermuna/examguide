@@ -839,7 +839,7 @@ export function SyllabusView({
                                 questions: activeSyllabus.studyPack!.quiz,
                                 source: 'Generated from syllabus pack',
                               });
-                              notify('Added to Practice & PYQ quizzes.');
+                              notify('Added to Practice quizzes.');
                             }}
                             className="rounded-full bg-[var(--navy)] px-3.5 py-1.5 text-xs font-semibold text-[var(--navy-ink)] hover:opacity-90 cursor-pointer"
                           >

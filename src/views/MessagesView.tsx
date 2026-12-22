@@ -136,7 +136,7 @@ export function MessagesView({
   };
 
   return (
-    <div className="relative flex flex-col w-full h-[calc(100dvh-106px)] md:h-[calc(100dvh-54px)] bg-[var(--bg-surface)]">
+    <div className="relative flex flex-col w-full h-full min-h-0 bg-[var(--bg-surface)] overflow-hidden">
       <div className="grid flex-1 min-h-0 grid-cols-1 md:grid-cols-[276px_minmax(0,1fr)] lg:grid-cols-[340px_minmax(0,1fr)]">
         {/* WhatsApp Chat List */}
         <aside

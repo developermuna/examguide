@@ -87,7 +87,7 @@ export function NotesView({
   };
 
   return (
-    <div className="flex flex-col w-full h-[calc(100dvh-106px)] md:h-[calc(100dvh-54px)] bg-[var(--bg-canvas)]">
+    <div className="flex flex-col w-full h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden">
       {notice && (
         <div role="status" className="border-b border-[var(--accent)]/25 bg-[var(--accent-soft)] px-4 py-2 text-xs font-medium text-[var(--accent-ink)]">
           {notice}

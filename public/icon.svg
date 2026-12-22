@@ -1,9 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="108" fill="#0F2436"/>
-  <rect x="44" y="44" width="424" height="424" rx="76" stroke="#224460" stroke-width="4" stroke-dasharray="10 10"/>
-  <circle cx="256" cy="256" r="136" stroke="#2FA3B5" stroke-width="14"/>
-  <ellipse cx="256" cy="256" rx="158" ry="62" transform="rotate(-28 256 256)" stroke="#7AD3E0" stroke-width="10"/>
-  <circle cx="256" cy="256" r="38" fill="#F4F8FB"/>
-  <circle cx="384" cy="184" r="22" fill="#2FA3B5"/>
-  <circle cx="384" cy="184" r="10" fill="#F4F8FB"/>
+  <rect width="512" height="512" rx="116" fill="#0a0a0a"/>
+  <rect x="44" y="44" width="424" height="424" rx="84" stroke="#262626" stroke-width="6"/>
+  <!-- Left open-book wing -->
+  <path d="M126 168C126 156 135 148 147 148H206C228 148 248 160 256 180V356C246 340 228 330 206 330H147C135 330 126 321 126 309V168Z" fill="#fafafa"/>
+  <!-- Right open-book wing -->
+  <path d="M386 168C386 156 377 148 365 148H306C284 148 264 160 256 180V356C266 340 284 330 306 330H365C377 330 386 321 386 309V168Z" fill="#d4d4d4"/>
+  <!-- Center spine crease -->
+  <path d="M256 180V356" stroke="#0a0a0a" stroke-width="14" stroke-linecap="round"/>
+  <!-- Bookmark / guiding compass chevron notch at top -->
+  <path d="M256 112L284 140H228L256 112Z" fill="#fafafa"/>
+  <!-- Clean academic underline bars -->
+  <rect x="158" y="206" width="66" height="16" rx="8" fill="#0a0a0a"/>
+  <rect x="158" y="242" width="52" height="16" rx="8" fill="#0a0a0a" fill-opacity="0.45"/>
+  <rect x="288" y="206" width="66" height="16" rx="8" fill="#0a0a0a"/>
+  <rect x="288" y="242" width="52" height="16" rx="8" fill="#0a0a0a" fill-opacity="0.45"/>
 </svg>

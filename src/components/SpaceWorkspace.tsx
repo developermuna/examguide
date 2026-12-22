@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowLeftRight,
   BookOpen,
   Check,
   CheckCircle2,
@@ -14,7 +15,6 @@ import {
   Flag,
   FolderOpen,
   Globe2,
-  LayoutDashboard,
   Link2,
   Loader2,
   LogOut,
@@ -62,9 +62,10 @@ import {
   type YearQuestionPaper,
 } from '../lib/questionPaperPdf';
 import { buildExpandedSpaceQuizzes } from '../lib/moduleQuizGenerator';
+import { BPUT_5TH_SEM_DIFFERENCES } from '../data/bput5thSemDifferences';
+import { SpaceDifferencesSection } from './SpaceDifferencesSection';
 
 export type SpaceSection =
-  | 'dashboard'
   | 'syllabus'
   | 'notes'
   | 'priority-notes'
@@ -72,14 +73,14 @@ export type SpaceSection =
   | 'quizzes'
   | 'conversation'
   | 'resources'
-  | 'videos';
+  | 'videos'
+  | 'differences';
 
 const SIDE_NAV_ITEMS: Array<{
   id: SpaceSection;
   label: string;
-  icon: typeof LayoutDashboard;
+  icon: typeof BookOpen;
 }> = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'syllabus', label: 'Syllabus', icon: BookOpen },
   { id: 'notes', label: 'Full Notes', icon: FileText },
   { id: 'priority-notes', label: 'High Priority Notes', icon: Star },
@@ -88,6 +89,7 @@ const SIDE_NAV_ITEMS: Array<{
   { id: 'conversation', label: 'Conversation', icon: MessageSquare },
   { id: 'resources', label: 'Resources', icon: FolderOpen },
   { id: 'videos', label: 'Videos', icon: Video },
+  { id: 'differences', label: 'Differences', icon: ArrowLeftRight },
 ];
 
 interface SpaceWorkspaceProps {
@@ -152,7 +154,8 @@ export function SpaceWorkspace({
   onUpdateSpace,
   onRegisterBackHandler,
 }: SpaceWorkspaceProps) {
-  const [section, setSection] = useState<SpaceSection>('dashboard');
+  const [section, setSection] = useState<SpaceSection>('syllabus');
+  const sectionScrollRef = useRef<HTMLDivElement | null>(null);
   const [pdfPreview, setPdfPreview] = useState<{
     title: string;
     url: string;
@@ -240,6 +243,10 @@ export function SpaceWorkspace({
   const [newVidSubject, setNewVidSubject] = useState(subjects[0]?.subject ?? space.examTrack);
   const [newVidUrl, setNewVidUrl] = useState('');
   const [newVidDuration, setNewVidDuration] = useState('');
+
+  // Differences state
+  const [diffSubjectFilter, setDiffSubjectFilter] = useState<string>('all');
+  const [diffModuleFilter, setDiffModuleFilter] = useState<string>('all');
 
   // Resources (non-video)
   const nonVideoResources = useMemo(
@@ -719,6 +726,7 @@ export function SpaceWorkspace({
     if (id === 'pyq' && pyqCount > 0) return `${pyqCount}`;
     if (id === 'quizzes' && quizSets.length > 0) return `${quizSets.length}`;
     if (id === 'videos' && videoResources.length > 0) return `${videoResources.length}`;
+    if (id === 'differences' && BPUT_5TH_SEM_DIFFERENCES.length > 0) return `${BPUT_5TH_SEM_DIFFERENCES.length}`;
     return null;
   };
 
@@ -747,6 +755,9 @@ export function SpaceWorkspace({
     } else if (next === 'videos') {
       setVideoSubjectFilter('all');
       setVideoModuleFilter('all');
+    } else if (next === 'differences') {
+      setDiffSubjectFilter('all');
+      setDiffModuleFilter('all');
     }
     if (next !== 'quizzes') setActiveQuizId(null);
   };
@@ -826,8 +837,18 @@ export function SpaceWorkspace({
           return true;
         }
       }
-      if (section !== 'dashboard') {
-        navigateToSection('dashboard');
+      if (section === 'differences') {
+        if (diffModuleFilter !== 'all') {
+          setDiffModuleFilter('all');
+          return true;
+        }
+        if (diffSubjectFilter !== 'all') {
+          setDiffSubjectFilter('all');
+          return true;
+        }
+      }
+      if (section !== 'syllabus') {
+        navigateToSection('syllabus');
         return true;
       }
       return false;
@@ -852,12 +873,20 @@ export function SpaceWorkspace({
     quizSubjectFilter,
     videoModuleFilter,
     videoSubjectFilter,
+    diffModuleFilter,
+    diffSubjectFilter,
   ]);
 
+  useEffect(() => {
+    if (sectionScrollRef.current) {
+      sectionScrollRef.current.scrollTop = 0;
+    }
+  }, [section]);
+
   return (
-    <div className="flex flex-col md:flex-row min-h-[calc(100dvh-54px)]">
-      {/* Inside-Space Side Panel (Desktop / Tablet) */}
-      <aside className="hidden md:flex w-[228px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-surface)] sticky top-[54px] h-[calc(100dvh-54px)] overflow-y-auto">
+    <div className="flex flex-col md:flex-row h-full min-h-0 w-full overflow-hidden">
+      {/* Inside-Space Side Panel (Desktop / Tablet) — pinned independently */}
+      <aside className="hidden md:flex w-[228px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-surface)] h-full overflow-y-auto overscroll-contain">
         <div className="border-b border-[var(--border-hairline)] p-3.5 space-y-2.5">
           <button
             type="button"
@@ -949,10 +978,10 @@ export function SpaceWorkspace({
         </div>
       </aside>
 
-      {/* Main Inside-Space Content */}
-      <div className="min-w-0 flex-1 flex flex-col">
-        {/* Mobile header + sticky horizontal section strip */}
-        <div className="md:hidden sticky top-[54px] z-20 border-b border-[var(--border-hairline)] bg-[var(--bg-topbar)] backdrop-blur-md px-3 pt-2 pb-2 space-y-2">
+      {/* Main Inside-Space Content — independently scrollable */}
+      <div className="min-w-0 flex-1 flex flex-col h-full overflow-hidden">
+        {/* Mobile header + pinned horizontal section strip */}
+        <div className="md:hidden shrink-0 z-20 border-b border-[var(--border-hairline)] bg-[var(--bg-topbar)] backdrop-blur-md px-3 pt-2 pb-2 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
@@ -1001,174 +1030,13 @@ export function SpaceWorkspace({
           </div>
         </div>
 
-        {/* Section body */}
-        <div className="mx-auto w-full max-w-[1000px] px-3.5 py-4 sm:px-6 sm:py-5 lg:px-8 space-y-5 flex-1">
-          {/* 1. DASHBOARD */}
-          {section === 'dashboard' && (
-            <div className="space-y-5">
-              <section className="ui-card p-5 sm:p-6 space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-1.5 max-w-2xl">
-                    <span className="status-pill bg-[#f5f5f5] dark:bg-[#262626] text-[#171717] dark:text-[#fafafa] inline-flex items-center gap-1.5">
-                      <Globe2 className="h-3 w-3" strokeWidth={1.75} />
-                      Global Space · {space.examTrack}
-                    </span>
-                    <h2 className="font-display text-2xl sm:text-[32px] font-semibold tracking-[-0.03em] text-[var(--text-onyx)] leading-[1.12]">
-                      {space.name}
-                    </h2>
-                    <p className="text-[13.5px] text-[var(--text-secondary)] leading-relaxed">
-                      {space.description}
-                    </p>
-                  </div>
-
-                  {space.syllabusPdfUrl && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPdfPreview({
-                          title: `${space.name} — Syllabus PDF`,
-                          url: space.syllabusPdfUrl!,
-                        })
-                      }
-                      className="inline-flex h-9 items-center gap-1.5 rounded-[18px] bg-[#0a0a0a] dark:bg-[#fafafa] px-4 text-[13px] font-medium text-[#fafafa] dark:text-[#0a0a0a] hover:opacity-90 cursor-pointer whitespace-nowrap"
-                    >
-                      <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      <span>Open Syllabus PDF</span>
-                    </button>
-                  )}
-                </div>
-
-                {totalModules > 0 && (
-                  <div className="pt-2 space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] font-medium text-[var(--text-secondary)]">
-                      <span>Overall Syllabus Completion</span>
-                      <span className="font-mono text-[11.5px] text-[var(--text-onyx)] tabular-nums">
-                        {completedTopics}/{totalTopics} topics · {completedModules}/{totalModules} modules ({progressPct}%)
-                      </span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-[#f5f5f5] dark:bg-[#262626] overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-[#0a0a0a] dark:bg-[#fafafa] transition-all"
-                        style={{ width: `${progressPct}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              {/* Quick Stat Tiles */}
-              <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                {[
-                  { label: 'Subjects', val: subjects.length, target: 'syllabus' as SpaceSection },
-                  { label: 'Full Notes', val: fullNotesCount, target: 'notes' as SpaceSection },
-                  { label: 'High Priority', val: priorityNotesCount, target: 'priority-notes' as SpaceSection },
-                  { label: 'PYQ Papers', val: pyqCount, target: 'pyq' as SpaceSection },
-                  { label: 'Quizzes', val: quizSets.length, target: 'quizzes' as SpaceSection },
-                  { label: 'Videos', val: videoResources.length, target: 'videos' as SpaceSection },
-                ].map((stat) => (
-                  <button
-                    key={stat.label}
-                    type="button"
-                    onClick={() => navigateToSection(stat.target)}
-                    className="ui-card p-4 text-left hover:bg-[var(--bg-surface-alt)] transition-colors cursor-pointer"
-                  >
-                    <div className="mono-label text-[var(--text-muted)] !text-[10px]">{stat.label}</div>
-                    <div className="mt-1 font-display text-2xl font-semibold tracking-[-0.025em] text-[var(--text-onyx)] tabular-nums">
-                      {stat.val}
-                    </div>
-                  </button>
-                ))}
-              </section>
-
-              {/* Subjects Grid */}
-              {subjects.length > 0 && (
-                <section className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-display text-base font-bold text-[var(--text-onyx)]">
-                      All {subjects.length} Subjects (Extracted from Syllabus PDF)
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => setSection('syllabus')}
-                      className="text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer"
-                    >
-                      View full syllabus
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {subjects.map((sub) => {
-                      const st = getSubjectStats(sub);
-                      return (
-                        <button
-                          key={sub.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedSubjectId(sub.id);
-                            setSection('syllabus');
-                          }}
-                          className="ui-card flex flex-col justify-between gap-3 p-5 text-left hover:bg-[var(--bg-surface-alt)] transition-colors cursor-pointer"
-                        >
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="status-pill bg-[#171717] text-[#fafafa] dark:bg-[#fafafa] dark:text-[#0a0a0a] font-mono !text-[10px]">
-                                {sub.code}
-                              </span>
-                              <span className="text-[11px] font-mono text-[var(--text-muted)] tabular-nums">
-                                {st.doneTopics}/{st.totalTopics} topics
-                              </span>
-                            </div>
-                            <h4 className="font-display text-[14px] font-semibold text-[var(--text-onyx)] leading-snug">
-                              {sub.subject}
-                            </h4>
-                          </div>
-                          <div className="space-y-1.5">
-                            <div className="h-1.5 w-full rounded-full bg-[#f5f5f5] dark:bg-[#262626] overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-[#0a0a0a] dark:bg-[#fafafa] transition-all"
-                                style={{ width: `${st.pct}%` }}
-                              />
-                            </div>
-                            <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
-                              <span>{st.doneModules}/{st.totalModules} modules</span>
-                              <span className="font-mono font-medium text-[var(--text-onyx)] tabular-nums">{st.pct}%</span>
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-
-              {/* Quick Jump Row */}
-              <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {[
-                  { label: 'Take a Quiz', icon: Trophy, target: 'quizzes' as SpaceSection },
-                  { label: 'Read High-Priority', icon: Star, target: 'notes' as SpaceSection, extra: () => setNoteKindFilter('priority') },
-                  { label: 'Watch Video Lectures', icon: Video, target: 'videos' as SpaceSection },
-                  { label: 'Join Conversation', icon: MessageSquare, target: 'conversation' as SpaceSection },
-                ].map((act) => {
-                  const Icon = act.icon;
-                  return (
-                    <button
-                      key={act.label}
-                      type="button"
-                      onClick={() => {
-                        act.extra?.();
-                        setSection(act.target);
-                      }}
-                      className="flex items-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-3 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--brand-violet)] hover:text-[var(--brand-violet)] cursor-pointer transition-colors"
-                    >
-                      <Icon className="h-4 w-4 shrink-0 text-[var(--brand-violet)]" />
-                      <span className="truncate">{act.label}</span>
-                    </button>
-                  );
-                })}
-              </section>
-            </div>
-          )}
-
-          {/* 2. SYLLABUS (Module-wise from PDF) */}
+        {/* Section body (scrolls independently while sidebar & mobile tabs stay pinned) */}
+        <div
+          ref={sectionScrollRef}
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain"
+        >
+          <div className="mx-auto w-full max-w-[1000px] px-3.5 py-4 sm:px-6 sm:py-5 lg:px-8 space-y-5 pb-10">
+          {/* 1. SYLLABUS (Module-wise from PDF) */}
           {section === 'syllabus' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2852,7 +2720,7 @@ export function SpaceWorkspace({
 
           {/* 7. CONVERSATION */}
           {section === 'conversation' && (
-            <section className="flex flex-col overflow-hidden rounded-2xl border border-[var(--border-hairline)] wa-wallpaper h-[calc(100dvh-165px)] min-h-[460px] shadow-sm">
+            <section className="flex flex-col overflow-hidden rounded-2xl border border-[var(--border-hairline)] wa-wallpaper h-[calc(100dvh-210px)] md:h-[calc(100dvh-120px)] min-h-[420px] shadow-sm">
               <header
                 className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3"
                 style={{ backgroundColor: 'var(--wa-header)', color: 'var(--wa-header-ink)' }}
@@ -3375,6 +3243,19 @@ export function SpaceWorkspace({
               )}
             </div>
           )}
+
+          {/* 10. DIFFERENCES (Subject-wise -> Module-wise Comparison Tables) */}
+          {section === 'differences' && (
+            <SpaceDifferencesSection
+              items={BPUT_5TH_SEM_DIFFERENCES}
+              orderedSubjects={subjects.map((s) => ({ subject: s.subject, code: s.code }))}
+              subjectFilter={diffSubjectFilter}
+              moduleFilter={diffModuleFilter}
+              onSelectSubject={setDiffSubjectFilter}
+              onSelectModule={setDiffModuleFilter}
+            />
+          )}
+          </div>
         </div>
       </div>
 

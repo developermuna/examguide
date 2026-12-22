@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdMobInterstitialModal, AdMobRewardedModal } from './components/AdMobSlot';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { SearchModal } from './components/SearchModal';
 import { Shell } from './components/Shell';
 import { SpaceBlankCanvas } from './components/SpaceBlankCanvas';
@@ -20,6 +21,7 @@ import type {
   PlanTier,
   RouteView,
   SpaceNoteEntry,
+  SpacePYQItem,
   SpaceResource,
   StudentProfile,
   StudyNote,
@@ -38,6 +40,7 @@ const NotesView = lazy(() => import('./views/NotesView').then((m) => ({ default:
 const PlannerView = lazy(() => import('./views/PlannerView').then((m) => ({ default: m.PlannerView })));
 const PlansView = lazy(() => import('./views/PlansView').then((m) => ({ default: m.PlansView })));
 const PracticeView = lazy(() => import('./views/PracticeView').then((m) => ({ default: m.PracticeView })));
+const PyqView = lazy(() => import('./views/PyqView').then((m) => ({ default: m.PyqView })));
 const SettingsView = lazy(() => import('./views/SettingsView').then((m) => ({ default: m.SettingsView })));
 const SpacesView = lazy(() => import('./views/SpacesView').then((m) => ({ default: m.SpacesView })));
 const SyllabusView = lazy(() => import('./views/SyllabusView').then((m) => ({ default: m.SyllabusView })));
@@ -55,7 +58,8 @@ const PAGE_TITLES: Record<RouteView, string> = {
   syllabus: 'Syllabus Studio',
   'ai-tutor': 'AI Tutor',
   notes: 'Notes',
-  practice: 'Practice & PYQ',
+  practice: 'Practice',
+  pyq: 'PYQ',
   planner: 'Planner',
   messages: 'Direct Chats',
   communities: 'Global World',
@@ -73,6 +77,7 @@ export default function App() {
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [rewardedOpen, setRewardedOpen] = useState(false);
+  const [storageWarning, setStorageWarning] = useState(false);
   const [interstitialOpen, setInterstitialOpen] = useState(false);
   const [typingByConv, setTypingByConv] = useState<Record<string, string>>({});
   const [navHistory, setNavHistory] = useState<
@@ -147,8 +152,9 @@ export default function App() {
   // Persist all workspace changes locally in browser localStorage
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      saveWorkspace(workspace);
-    }, 220);
+      const ok = saveWorkspace(workspace);
+      setStorageWarning(!ok);
+    }, 300);
     return () => window.clearTimeout(timer);
   }, [workspace]);
 
@@ -792,7 +798,25 @@ export default function App() {
       pageTitle={createSpaceOpen ? 'Create Space' : PAGE_TITLES[route]}
       canGoBack={canGoBack}
       onBack={handleGoBack}
+      spaces={workspace.spaces}
+      activeSpaceId={selectedCommunityId}
+      onSelectSpace={(spaceId) => navigateTo('communities', { communityId: spaceId })}
     >
+      {storageWarning && (
+        <div
+          role="alert"
+          className="fixed bottom-16 md:bottom-4 right-4 left-4 md:left-auto z-50 flex items-center justify-between gap-3 rounded-[14px] border border-red-500/30 bg-[#0a0a0a] px-4 py-2.5 text-xs text-[#fafafa] shadow-xl max-w-md"
+        >
+          <span>Browser storage is nearly full. Export a backup in Settings to keep new edits safe.</span>
+          <button
+            type="button"
+            onClick={() => setStorageWarning(false)}
+            className="shrink-0 font-semibold underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {createSpaceOpen ? (
         <SpaceBlankCanvas
           mode="create-space"
@@ -802,6 +826,7 @@ export default function App() {
           onCreateSpaceWithResource={handleCreateSpaceWithResource}
         />
       ) : (
+      <ErrorBoundary resetKey={`${route}-${selectedCommunityId ?? 'root'}`}>
       <Suspense fallback={<RouteFallback />}>
       {route === 'dashboard' && (
         <DashboardView
@@ -872,7 +897,18 @@ export default function App() {
           }}
           notes={workspace.notes}
           spaces={workspace.spaces}
-          onForwardToSpace={({ spaceId, destination, title, subject, moduleLabel, content }) => {
+          onForwardToSpace={({
+            spaceId,
+            destination,
+            title,
+            subject,
+            moduleLabel,
+            content,
+            year,
+            marks,
+            url,
+            durationLabel,
+          }) => {
             const target = workspace.spaces.find((s) => s.id === spaceId);
             if (!target) return;
             if (destination === 'full-note' || destination === 'priority-note') {
@@ -898,11 +934,42 @@ export default function App() {
                     : s
                 ),
               }));
+            } else if (destination === 'pyq') {
+              const pyqItem: SpacePYQItem = {
+                id: `pyq-ai-${Date.now()}`,
+                year: year || String(new Date().getFullYear()),
+                subject,
+                module: moduleLabel,
+                marks: marks || 10,
+                question: title,
+                answer: content,
+                addedBy: workspace.profile.displayName,
+              };
+              setWorkspace((prev) => ({
+                ...prev,
+                spaces: prev.spaces.map((s) =>
+                  s.id === spaceId
+                    ? { ...s, pyqItems: [pyqItem, ...(s.pyqItems ?? [])] }
+                    : s
+                ),
+              }));
+            } else if (destination === 'video') {
+              handleAddResource(spaceId, {
+                title,
+                kind: 'video',
+                subject,
+                url: url || undefined,
+                durationLabel: durationLabel || `${moduleLabel} · Video`,
+                summary: content.replace(/[#*`>]/g, '').trim().slice(0, 140),
+                content,
+              });
             } else if (destination === 'resource') {
               handleAddResource(spaceId, {
                 title,
-                kind: 'note',
+                kind: url ? 'link' : 'note',
                 subject,
+                url: url || undefined,
+                durationLabel: durationLabel || undefined,
                 summary: content.replace(/[#*`>]/g, '').trim().slice(0, 140),
                 content,
               });
@@ -933,9 +1000,10 @@ export default function App() {
         <PracticeView
           quizzes={workspace.quizzes}
           attempts={workspace.attempts}
-          pyqs={workspace.pyqs}
+          spaces={workspace.spaces}
           showAds={showAds}
           onOpenPlans={() => setRoute('plans')}
+          onOpenSpace={(spaceId) => navigateTo('communities', { communityId: spaceId })}
           onAddQuiz={(quiz) => {
             const full = { ...quiz, id: `quiz-${Date.now()}` };
             setWorkspace((p) => ({ ...p, quizzes: [full, ...p.quizzes] }));
@@ -947,6 +1015,15 @@ export default function App() {
               setInterstitialOpen(true);
             }
           }}
+        />
+      )}
+
+      {route === 'pyq' && (
+        <PyqView
+          spaces={workspace.spaces}
+          pyqs={workspace.pyqs}
+          showAds={showAds}
+          onOpenSpace={(spaceId) => navigateTo('communities', { communityId: spaceId })}
         />
       )}
 
@@ -1090,6 +1167,7 @@ export default function App() {
         />
       )}
       </Suspense>
+      </ErrorBoundary>
       )}
 
       {searchOpen && (

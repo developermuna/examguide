@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useEffect, useState } from 'react';
+import { memo, type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -15,11 +15,13 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  Trophy,
   X,
 } from 'lucide-react';
 import type {
   RouteView,
   StudentProfile,
+  StudySpace,
 } from '../types/studyorbit';
 import { Avatar } from './Avatar';
 import { OfflineBanner, PWAInstallButton } from './PWAInstallButton';
@@ -34,6 +36,9 @@ interface ShellProps {
   canGoBack?: boolean;
   onBack?: () => void;
   topAction?: ReactNode;
+  spaces?: StudySpace[];
+  activeSpaceId?: string | null;
+  onSelectSpace?: (spaceId: string) => void;
   children: ReactNode;
 }
 
@@ -41,7 +46,8 @@ const PRIVATE_NAV: Array<{ id: RouteView; label: string; icon: typeof Home }> = 
   { id: 'dashboard', label: 'Dashboard', icon: Home },
   { id: 'syllabus', label: 'Syllabus Studio', icon: BookOpen },
   { id: 'notes', label: 'Notes', icon: FileText },
-  { id: 'practice', label: 'Practice & PYQ', icon: ClipboardCheck },
+  { id: 'practice', label: 'Practice', icon: Trophy },
+  { id: 'pyq', label: 'PYQ', icon: ClipboardCheck },
 ];
 
 const GLOBAL_WORLD_NAV: Array<{ id: RouteView; label: string; icon: typeof Globe2 }> = [
@@ -51,18 +57,27 @@ const GLOBAL_WORLD_NAV: Array<{ id: RouteView; label: string; icon: typeof Globe
 const MOBILE_TABS: Array<{ id: RouteView; label: string; icon: typeof Home }> = [
   { id: 'dashboard', label: 'Home', icon: Home },
   { id: 'ai-tutor', label: 'Tutor', icon: Sparkles },
-  { id: 'notes', label: 'Notes', icon: FileText },
-  { id: 'practice', label: 'Practice', icon: ClipboardCheck },
+  { id: 'practice', label: 'Practice', icon: Trophy },
+  { id: 'pyq', label: 'PYQ', icon: ClipboardCheck },
   { id: 'communities', label: 'Global', icon: Globe2 },
 ];
 
 const OrbitMark = memo(function OrbitMark() {
   return (
     <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true" className="shrink-0">
-      <rect width="32" height="32" rx="9" fill="#0a0a0a" className="dark:fill-[#fafafa]" />
-      <circle cx="16" cy="16" r="8" stroke="#fafafa" strokeWidth="1.7" className="dark:stroke-[#0a0a0a]" />
-      <ellipse cx="16" cy="16" rx="10" ry="3.5" transform="rotate(-28 16 16)" stroke="#fafafa" strokeOpacity="0.65" strokeWidth="1.4" className="dark:stroke-[#0a0a0a]" />
-      <circle cx="16" cy="16" r="2.4" fill="#fafafa" className="dark:fill-[#0a0a0a]" />
+      <rect width="32" height="32" rx="8" fill="#0a0a0a" className="dark:fill-[#fafafa]" />
+      <path
+        d="M7.5 11.2C7.5 10.4 8.1 9.8 8.9 9.8H12.7C14.1 9.8 15.4 10.6 16 11.9V22.7C15.3 21.7 14.1 21 12.7 21H8.9C8.1 21 7.5 20.4 7.5 19.6V11.2Z"
+        fill="#fafafa"
+        className="dark:fill-[#0a0a0a]"
+      />
+      <path
+        d="M24.5 11.2C24.5 10.4 23.9 9.8 23.1 9.8H19.3C17.9 9.8 16.6 10.6 16 11.9V22.7C16.7 21.7 17.9 21 19.3 21H23.1C23.9 21 24.5 20.4 24.5 19.6V11.2Z"
+        fill="#fafafa"
+        fillOpacity="0.72"
+        className="dark:fill-[#0a0a0a] dark:fill-opacity-65"
+      />
+      <path d="M16 7.4L18.1 9.4H13.9L16 7.4Z" fill="#fafafa" className="dark:fill-[#0a0a0a]" />
     </svg>
   );
 });
@@ -79,6 +94,9 @@ export function Shell({
   canGoBack = false,
   onBack,
   topAction,
+  spaces = [],
+  activeSpaceId = null,
+  onSelectSpace,
   children,
 }: ShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -90,6 +108,7 @@ export function Shell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [privateOpen, setPrivateOpen] = useState(true);
   const [globalOpen, setGlobalOpen] = useState(true);
+  const mainRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 768px) and (max-width: 1023px)');
@@ -101,7 +120,10 @@ export function Shell({
 
   useEffect(() => {
     setSidebarCollapsed(ROUTES_WITH_INNER_PANEL.has(route));
-  }, [route]);
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0;
+    }
+  }, [route, activeSpaceId]);
 
   const navigateAndCollapse = (next: RouteView) => {
     onNavigate(next);
@@ -114,7 +136,7 @@ export function Shell({
     route === 'ai-tutor' ||
     route === 'notes' ||
     route === 'messages' ||
-    route === 'communities';
+    (route === 'communities' && Boolean(activeSpaceId));
 
   const renderNavContent = (isDrawer: boolean) => {
     const compact = (sidebarCollapsed || isTablet) && !isDrawer;
@@ -247,7 +269,7 @@ export function Shell({
               <nav className="mt-1 space-y-1" aria-label="Global World">
                 {GLOBAL_WORLD_NAV.map((item) => {
                   const Icon = item.icon;
-                  const active = route === item.id;
+                  const active = route === item.id && !activeSpaceId;
                   return (
                     <button
                       key={item.id}
@@ -268,6 +290,55 @@ export function Shell({
                     </button>
                   );
                 })}
+
+                {spaces.length > 0 && (
+                  <div className={compact ? 'pt-1 space-y-1' : 'pt-1 pl-2 space-y-0.5'}>
+                    {spaces.map((space) => {
+                      const isActive = route === 'communities' && activeSpaceId === space.id;
+                      const initials = space.name
+                        .trim()
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((part) => part[0]?.toUpperCase() || '')
+                        .join('') || 'S';
+                      return (
+                        <button
+                          key={space.id}
+                          type="button"
+                          onClick={() => {
+                            if (onSelectSpace) {
+                              onSelectSpace(space.id);
+                            } else {
+                              onNavigate('communities');
+                            }
+                            setMobileMenuOpen(false);
+                            setSidebarCollapsed(true);
+                          }}
+                          title={space.name}
+                          aria-label={`Open ${space.name}`}
+                          className={`flex w-full items-center rounded-full min-h-[36px] text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                            compact ? 'justify-center px-0' : 'gap-2 px-2.5'
+                          } ${
+                            isActive
+                              ? 'bg-[#0a0a0a] text-[#fafafa] dark:bg-[#fafafa] dark:text-[#0a0a0a]'
+                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <span
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[9px] font-bold uppercase ${
+                              isActive
+                                ? 'bg-[#fafafa]/20 text-[#fafafa] dark:bg-[#0a0a0a]/15 dark:text-[#0a0a0a]'
+                                : 'bg-[var(--bg-surface-muted)] text-[var(--text-primary)] border border-[var(--border-hairline)]'
+                            }`}
+                          >
+                            {initials}
+                          </span>
+                          {!compact && <span className="truncate flex-1 text-left">{space.name}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </nav>
             )}
           </div>
@@ -339,10 +410,10 @@ export function Shell({
   };
 
   return (
-    <div className="flex min-h-dvh w-full overflow-x-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Tablet & Desktop persistent sidebar / icon rail */}
+    <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Tablet & Desktop persistent fixed-in-shell sidebar / icon rail */}
       <aside
-        className={`hidden md:flex flex-col shrink-0 sticky top-0 h-dvh border-r border-[var(--border-hairline)] bg-[var(--bg-surface-alt)] transition-[width] duration-200 ease-out ${
+        className={`hidden md:flex flex-col shrink-0 h-full overflow-hidden border-r border-[var(--border-hairline)] bg-[var(--bg-surface-alt)] transition-[width] duration-200 ease-out ${
           sidebarCollapsed || isTablet ? 'w-[64px]' : 'w-[252px]'
         }`}
       >
@@ -364,10 +435,10 @@ export function Shell({
         </div>
       )}
 
-      {/* Main content area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top bar */}
-        <header className="sticky top-0 z-30 flex h-[54px] shrink-0 items-center justify-between gap-2 sm:gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-topbar)] px-3 sm:px-6 backdrop-blur-md">
+      {/* Main content area — independently scrollable */}
+      <div className="flex min-w-0 flex-1 flex-col h-full overflow-hidden">
+        {/* Top bar (always pinned) */}
+        <header className="relative z-30 flex h-[54px] shrink-0 items-center justify-between gap-2 sm:gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-topbar)] px-3 sm:px-6 backdrop-blur-md">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -413,13 +484,16 @@ export function Shell({
 
         {/* Scrollable view body */}
         <main
-          className={`flex-1 flex flex-col bg-[var(--bg-canvas)] ${
+          ref={mainRef}
+          className={`flex-1 min-h-0 flex flex-col bg-[var(--bg-canvas)] ${
             isMasterDetailRoute
-              ? 'pb-[calc(52px+env(safe-area-inset-bottom,0px))] md:pb-0'
-              : 'pb-24 md:pb-0'
+              ? 'overflow-hidden pb-[calc(52px+env(safe-area-inset-bottom,0px))] md:pb-0'
+              : 'overflow-y-auto overflow-x-hidden overscroll-contain pb-24 md:pb-0'
           }`}
         >
-          <div className="flex-1 min-h-0">{children}</div>
+          <div className={isMasterDetailRoute ? 'flex-1 min-h-0 flex flex-col' : 'flex-1 min-h-0'}>
+            {children}
+          </div>
         </main>
       </div>
 

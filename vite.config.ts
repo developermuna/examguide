@@ -2,10 +2,24 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
-import {fileURLToPath} from 'url';
-import {defineConfig} from 'vite';
+import { fileURLToPath } from 'url';
+import { defineConfig } from 'vite';
 
 const configDir = path.dirname(fileURLToPath(import.meta.url));
+
+function collectAssetPaths(dir: string, baseDir: string, out: string[] = []): string[] {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      collectAssetPaths(full, baseDir, out);
+    } else if (/\.(js|css|woff2?)$/i.test(entry.name)) {
+      const rel = `/${path.relative(baseDir, full).replace(/\\/g, '/')}`;
+      out.push(rel);
+    }
+  }
+  return out;
+}
 
 export default defineConfig(() => {
   return {
@@ -26,8 +40,29 @@ export default defineConfig(() => {
           const srcAssets = path.resolve(configDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
+        },
+      },
+      // Inject all built JS/CSS/font chunk paths into dist/sw.js for full offline availability
+      {
+        name: 'inject-sw-precache',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) return;
+          const distDir = path.resolve(configDir, 'dist');
+          const swPath = path.join(distDir, 'sw.js');
+          if (!fs.existsSync(swPath)) return;
+          const assets = collectAssetPaths(path.join(distDir, 'assets'), distDir);
+          const swContent = fs.readFileSync(swPath, 'utf-8');
+          const stamp = Date.now().toString(36);
+          const updated = swContent
+            .replace("const CACHE_VERSION = 'v2';", `const CACHE_VERSION = 'v2-${stamp}';`)
+            .replace(
+              '/* __EXAMGUID_PRECACHE__ */ []',
+              JSON.stringify(assets)
+            );
+          fs.writeFileSync(swPath, updated, 'utf-8');
         },
       },
     ],
@@ -43,10 +78,25 @@ export default defineConfig(() => {
       },
     },
     build: {
+      target: 'es2020',
+      sourcemap: false,
       rollupOptions: {
         output: {
           manualChunks(id) {
             if (id.includes('node_modules')) {
+              if (
+                id.includes('react-dom') ||
+                id.includes('/react/') ||
+                id.includes('scheduler')
+              ) {
+                return 'react-vendor';
+              }
+              if (id.includes('jspdf')) {
+                return 'pdf-vendor';
+              }
+              if (id.includes('lucide-react')) {
+                return 'icons-vendor';
+              }
               if (
                 id.includes('react-markdown') ||
                 id.includes('remark') ||

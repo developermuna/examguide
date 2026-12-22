@@ -122,7 +122,7 @@ export function SpacesView({
             Global World · All India
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Click Join on a space to enter its full dashboard, syllabus, notes, PYQs, quizzes, chat, resources &amp; videos.
+            Click Join on a space to access its syllabus, notes, PYQs, quizzes, chat, resources, videos &amp; differences.
           </p>
         </div>
 

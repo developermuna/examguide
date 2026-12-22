@@ -100,17 +100,86 @@ function writeCollabStore(store: CollabEnvelope): void {
     if (!fs.existsSync(COLLAB_DIR)) {
       fs.mkdirSync(COLLAB_DIR, { recursive: true });
     }
-    fs.writeFileSync(COLLAB_FILE, JSON.stringify(store), 'utf-8');
+    const serialized = JSON.stringify(store);
+    // Cap persisted store at 6 MB to prevent disk/memory exhaustion
+    if (Buffer.byteLength(serialized, 'utf-8') > 6 * 1024 * 1024) {
+      return;
+    }
+    const tmpFile = `${COLLAB_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmpFile, serialized, 'utf-8');
+    fs.renameSync(tmpFile, COLLAB_FILE);
   } catch {
     // Ignore disk errors in read-only environments
   }
 }
 
+// Lightweight in-memory sliding-window rate limiter with bounded cleanup
+function createRateLimiter(maxRequests: number, windowMs: number) {
+  const buckets = new Map<string, number[]>();
+  const cleanupTimer = setInterval(() => {
+    const cutoff = Date.now() - windowMs;
+    for (const [key, timestamps] of buckets.entries()) {
+      const fresh = timestamps.filter((t) => t > cutoff);
+      if (fresh.length === 0) buckets.delete(key);
+      else buckets.set(key, fresh);
+    }
+  }, Math.max(windowMs, 60_000));
+  cleanupTimer.unref?.();
+
+  return (req: Request, res: Response, next: express.NextFunction) => {
+    const rawIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0]?.trim()
+        : undefined) ||
+      req.socket.remoteAddress ||
+      'unknown';
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const list = (buckets.get(rawIp) ?? []).filter((t) => t > cutoff);
+    if (list.length >= maxRequests) {
+      res.status(429).json({
+        error: 'Too many requests in a short window. Please wait a moment and try again.',
+      });
+      return;
+    }
+    list.push(now);
+    buckets.set(rawIp, list);
+    next();
+  };
+}
+
+const aiRateLimit = createRateLimiter(30, 60_000);
+const collabRateLimit = createRateLimiter(120, 60_000);
+
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+// Baseline production security headers (iframe-safe — no X-Frame-Options)
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
 app.use(express.json({ limit: '16mb' }));
+app.use('/api/ai', aiRateLimit);
+app.use('/api/collab', collabRateLimit);
+
+// Lightweight health check for load balancers & uptime monitors
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    uptimeSec: Math.round(process.uptime()),
+    geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+  });
+});
 
 // AI Provider status (never returns API key values)
 app.get('/api/ai/status', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json({
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
     defaultModel: 'gemini-helium',
@@ -272,6 +341,11 @@ app.post('/api/ai/chat', async (req: Request, res: Response) => {
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders?.();
 
+  let clientClosed = false;
+  req.on('close', () => {
+    clientClosed = true;
+  });
+
   try {
     const stream = await ai.interactions.create({
       model: 'gemini-helium',
@@ -283,17 +357,22 @@ app.post('/api/ai/chat', async (req: Request, res: Response) => {
     });
 
     for await (const event of stream) {
+      if (clientClosed || res.writableEnded) break;
       if (event.event_type === 'step.delta' && event.delta.type === 'text' && event.delta.text) {
         res.write(`data: ${JSON.stringify({ delta: event.delta.text })}\n\n`);
       }
     }
 
-    res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
-    res.end();
+    if (!clientClosed && !res.writableEnded) {
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    }
   } catch (err) {
-    const { message } = getAiErrorMessage(err);
-    res.write(`data: ${JSON.stringify({ error: message })}\n\n`);
-    res.end();
+    if (!clientClosed && !res.writableEnded) {
+      const { message } = getAiErrorMessage(err);
+      res.write(`data: ${JSON.stringify({ error: message })}\n\n`);
+      res.end();
+    }
   }
 });
 
@@ -318,7 +397,16 @@ app.post('/api/ai/syllabus/extract', async (req: Request, res: Response) => {
   const subjectName = String(body.subjectName || '').trim().slice(0, 140);
   const examTrack = String(body.examTrack || 'BPUT 5th-Sem CSE').trim().slice(0, 120);
   const rawText = String(body.rawText || '').trim().slice(0, 24000);
-  const pdfBase64 = typeof body.pdfBase64 === 'string' ? body.pdfBase64.trim() : '';
+  const pdfBase64 = typeof body.pdfBase64 === 'string'
+    ? body.pdfBase64.replace(/^data:[^;]+;base64,/i, '').replace(/\s+/g, '')
+    : '';
+
+  if (pdfBase64.length > 11 * 1024 * 1024) {
+    res.status(400).json({
+      error: 'The uploaded PDF exceeds the 8 MB limit. Please upload a smaller PDF.',
+    });
+    return;
+  }
 
   if (!subjectName && !rawText && !pdfBase64) {
     res.status(400).json({
@@ -887,6 +975,11 @@ app.post('/api/collab/typing', (req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
+// Clean JSON 404 for unknown API paths (never return SPA HTML for /api/*)
+app.all('/api/*', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
 async function startServer() {
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
@@ -897,15 +990,39 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    // Long-term immutable cache for hashed JS/CSS chunks; always revalidate HTML & sw.js
+    app.use(
+      express.static(distDir, {
+        etag: true,
+        lastModified: true,
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.endsWith('/sw.js') || normalized.endsWith('/index.html')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (normalized.includes('/assets/')) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else {
+            res.setHeader('Cache-Control', 'public, max-age=3600');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`examguid server running on http://localhost:${PORT}`);
   });
+
+  const shutdown = () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref?.();
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
 startServer().catch((err) => {

@@ -100,11 +100,15 @@ function createCompressedThumbnail(dataUrl: string, maxDim = 280): Promise<strin
 
 interface ForwardPayload {
   spaceId: string;
-  destination: 'full-note' | 'priority-note' | 'resource' | 'chat';
+  destination: 'full-note' | 'priority-note' | 'pyq' | 'resource' | 'video' | 'chat';
   title: string;
   subject: string;
   moduleLabel: string;
   content: string;
+  year?: string;
+  marks?: number;
+  url?: string;
+  durationLabel?: string;
 }
 
 interface AITutorViewProps {
@@ -712,7 +716,7 @@ export function AITutorView({
   const currentProvider = activeConv?.provider || 'gemini';
 
   return (
-    <div className="relative flex w-full h-[calc(100dvh-106px)] md:h-[calc(100dvh-54px)] bg-[var(--bg-canvas)] overflow-hidden">
+    <div className="relative flex w-full h-full min-h-0 bg-[var(--bg-canvas)] overflow-hidden">
       {/* Mobile / Tablet slide-over Chat History Drawer */}
       {mobileHistoryOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
@@ -1165,6 +1169,7 @@ export function AITutorView({
                                   const defaultModule =
                                     defaultSpace?.syllabusModules?.[0]?.modules?.[0]?.moduleLabel ||
                                     'Module I';
+                                  const urlMatch = msg.content.match(/https?:\/\/[^\s)>\]]+/i);
                                   setForwardDraft({
                                     spaceId: defaultSpace?.id || '',
                                     destination: 'full-note',
@@ -1172,6 +1177,10 @@ export function AITutorView({
                                     subject: defaultSubject,
                                     moduleLabel: defaultModule,
                                     content: msg.content,
+                                    year: String(new Date().getFullYear()),
+                                    marks: 10,
+                                    url: urlMatch ? urlMatch[0] : '',
+                                    durationLabel: `${defaultModule} · AI Pick`,
                                   });
                                 }}
                                 className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11.5px] font-semibold text-[var(--brand-violet)] hover:bg-[var(--brand-violet-soft)] cursor-pointer"
@@ -1519,7 +1528,12 @@ export function AITutorView({
           'Module V',
         ];
         const showModule =
-          forwardDraft.destination === 'full-note' || forwardDraft.destination === 'priority-note';
+          forwardDraft.destination === 'full-note' ||
+          forwardDraft.destination === 'priority-note' ||
+          forwardDraft.destination === 'pyq';
+        const showPyqFields = forwardDraft.destination === 'pyq';
+        const showLinkFields =
+          forwardDraft.destination === 'video' || forwardDraft.destination === 'resource';
 
         return (
           <div
@@ -1537,20 +1551,24 @@ export function AITutorView({
                   title: forwardDraft.title.trim(),
                   subject: forwardDraft.subject.trim() || selectedSpace.examTrack,
                   moduleLabel: forwardDraft.moduleLabel.trim() || 'Module I',
+                  year: forwardDraft.year?.trim() || String(new Date().getFullYear()),
+                  marks: Number(forwardDraft.marks) > 0 ? Number(forwardDraft.marks) : 10,
+                  url: forwardDraft.url?.trim() || undefined,
+                  durationLabel: forwardDraft.durationLabel?.trim() || undefined,
                 });
                 showSaved(`Forwarded to ${selectedSpace.name}`);
                 setForwardDraft(null);
               }}
-              className="w-full max-w-lg rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4"
+              className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-2xl space-y-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="font-display text-base font-extrabold text-[var(--text-onyx)] flex items-center gap-2">
-                    <Globe2 className="h-4 w-4 text-[var(--brand-violet)]" />
+                    <Globe2 className="h-4 w-4 text-[var(--text-onyx)]" />
                     <span>Forward to Global Space</span>
                   </h3>
                   <p className="text-xs text-[var(--text-muted)] mt-0.5">
-                    Share this AI Tutor answer directly inside a Global Space as notes, a resource, or chat.
+                    Send this answer to any Global Space section — notes, PYQ, resource, video, or chat.
                   </p>
                 </div>
                 <button
@@ -1587,7 +1605,7 @@ export function AITutorView({
                             : null
                         );
                       }}
-                      className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)]"
+                      className="w-full rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)]"
                     >
                       {spaces.map((s) => (
                         <option key={s.id} value={s.id}>
@@ -1599,13 +1617,15 @@ export function AITutorView({
 
                   <div className="space-y-1.5">
                     <label className="mono-label text-[var(--text-muted)]">Forward As</label>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {(
                         [
-                          { id: 'full-note', label: 'Full Note', desc: 'Module-wise study note' },
-                          { id: 'priority-note', label: 'High-Priority Note', desc: 'Exam-night revision sheet' },
-                          { id: 'resource', label: 'Resource', desc: 'Saved in Resources tab' },
-                          { id: 'chat', label: 'Space Chat', desc: 'Post to Conversation' },
+                          { id: 'full-note', label: 'Full Note', desc: 'Module note' },
+                          { id: 'priority-note', label: 'High-Priority', desc: 'Revision sheet' },
+                          { id: 'pyq', label: 'PYQ', desc: 'Solved question' },
+                          { id: 'resource', label: 'Resource', desc: 'Resources tab' },
+                          { id: 'video', label: 'Video', desc: 'Videos tab' },
+                          { id: 'chat', label: 'Space Chat', desc: 'Conversation' },
                         ] as const
                       ).map((opt) => {
                         const active = forwardDraft.destination === opt.id;
@@ -1616,14 +1636,20 @@ export function AITutorView({
                             onClick={() =>
                               setForwardDraft((d) => (d ? { ...d, destination: opt.id } : null))
                             }
-                            className={`rounded-xl border px-3 py-2 text-left transition-colors cursor-pointer ${
+                            className={`rounded-[14px] border px-3 py-2 text-left transition-colors cursor-pointer ${
                               active
-                                ? 'border-[var(--brand-violet)] bg-[var(--brand-violet-soft)]/70'
-                                : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]'
+                                ? 'border-[#0a0a0a] bg-[#0a0a0a] text-[#fafafa] dark:border-[#fafafa] dark:bg-[#fafafa] dark:text-[#0a0a0a]'
+                                : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)] text-[var(--text-onyx)]'
                             }`}
                           >
-                            <div className="text-xs font-bold text-[var(--text-onyx)]">{opt.label}</div>
-                            <div className="text-[10.5px] text-[var(--text-muted)]">{opt.desc}</div>
+                            <div className="text-xs font-bold">{opt.label}</div>
+                            <div
+                              className={`text-[10.5px] ${
+                                active ? 'text-[#fafafa]/75 dark:text-[#0a0a0a]/70' : 'text-[var(--text-muted)]'
+                              }`}
+                            >
+                              {opt.desc}
+                            </div>
                           </button>
                         );
                       })}
@@ -1631,14 +1657,16 @@ export function AITutorView({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="mono-label text-[var(--text-muted)]">Title</label>
+                    <label className="mono-label text-[var(--text-muted)]">
+                      {showPyqFields ? 'Question' : 'Title'}
+                    </label>
                     <input
                       value={forwardDraft.title}
                       onChange={(e) =>
                         setForwardDraft((d) => (d ? { ...d, title: e.target.value } : null))
                       }
-                      placeholder="Note or message title"
-                      className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                      placeholder={showPyqFields ? 'Enter exam question' : 'Note, resource, or message title'}
+                      className="w-full rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)]"
                       required
                     />
                   </div>
@@ -1653,7 +1681,7 @@ export function AITutorView({
                           setForwardDraft((d) => (d ? { ...d, subject: e.target.value } : null))
                         }
                         placeholder="Subject name"
-                        className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                        className="w-full rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)]"
                       />
                       <datalist id="forward-space-subjects">
                         {spaceSubjects.map((sub) => (
@@ -1672,7 +1700,7 @@ export function AITutorView({
                             setForwardDraft((d) => (d ? { ...d, moduleLabel: e.target.value } : null))
                           }
                           placeholder="e.g. Module I"
-                          className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                          className="w-full rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)]"
                         />
                         <datalist id="forward-space-modules">
                           {moduleSuggestions.map((mod) => (
@@ -1682,6 +1710,75 @@ export function AITutorView({
                       </div>
                     )}
                   </div>
+
+                  {showPyqFields && (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="space-y-1.5">
+                        <label className="mono-label text-[var(--text-muted)]">Year</label>
+                        <input
+                          value={forwardDraft.year || ''}
+                          onChange={(e) =>
+                            setForwardDraft((d) => (d ? { ...d, year: e.target.value } : null))
+                          }
+                          placeholder="e.g. 2024"
+                          className="w-full rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="mono-label text-[var(--text-muted)]">Marks</label>
+                        <select
+                          value={forwardDraft.marks ?? 10}
+                          onChange={(e) =>
+                            setForwardDraft((d) =>
+                              d ? { ...d, marks: Number(e.target.value) } : null
+                            )
+                          }
+                          className="w-full rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                        >
+                          <option value={2}>2 Marks</option>
+                          <option value={5}>5 Marks</option>
+                          <option value={6}>6 Marks</option>
+                          <option value={8}>8 Marks</option>
+                          <option value={10}>10 Marks</option>
+                          <option value={15}>15 Marks</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
+                  {showLinkFields && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div className="space-y-1.5">
+                        <label className="mono-label text-[var(--text-muted)]">
+                          {forwardDraft.destination === 'video' ? 'YouTube / Video URL' : 'Link URL (optional)'}
+                        </label>
+                        <input
+                          type="url"
+                          value={forwardDraft.url || ''}
+                          onChange={(e) =>
+                            setForwardDraft((d) => (d ? { ...d, url: e.target.value } : null))
+                          }
+                          placeholder="https://youtube.com/watch?v=..."
+                          className="w-full rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="mono-label text-[var(--text-muted)]">
+                          {forwardDraft.destination === 'video' ? 'Module / Duration Label' : 'Tag (optional)'}
+                        </label>
+                        <input
+                          value={forwardDraft.durationLabel || ''}
+                          onChange={(e) =>
+                            setForwardDraft((d) =>
+                              d ? { ...d, durationLabel: e.target.value } : null
+                            )
+                          }
+                          placeholder={forwardDraft.destination === 'video' ? 'e.g. Mod I · 18m' : 'e.g. Formula sheet'}
+                          className="w-full rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
 
