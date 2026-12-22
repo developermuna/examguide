@@ -1,0 +1,8 @@
+{
+  "name": "Examguid",
+  "description": "Mobile-first exam preparation workspace with an AI tutor, syllabus-to-notes studio, practice \u0026 PYQ tracker, study groups, communities, and direct messaging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

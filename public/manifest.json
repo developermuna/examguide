@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "examguid — Exam Preparation Workspace",
+  "short_name": "examguid",
+  "description": "Mobile-first exam preparation workspace with an AI tutor, syllabus-to-notes studio, practice quizzes, PYQs, study groups, communities, and direct messaging.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0F2436",
+  "theme_color": "#0F2436",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

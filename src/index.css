@@ -1,0 +1,371 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Clinical Blueprint on Frosted Paper — Achromatic Design Tokens */
+  --color-canvas: #f5f5f5;
+  --color-paper: #ffffff;
+  --color-surface-alt: #fafafa;
+  --color-ink: #0a0a0a;
+  --color-ink-soft: #171717;
+  --color-mid-gray: #737373;
+  --color-hairline: #e5e5e5;
+  --color-ember: #e7000b;
+
+  /* Mapped workspace surface & text tokens */
+  --bg-canvas: #f5f5f5;
+  --bg-surface: #ffffff;
+  --bg-surface-alt: #fafafa;
+  --bg-surface-muted: #f5f5f5;
+  --bg-band: #ececec;
+  --bg-mercury: #e5e5e5;
+  --bg-topbar: rgba(250, 250, 250, 0.92);
+
+  --border-hairline: #e5e5e5;
+  --border-strong: #d4d4d4;
+  --border-fog: #a3a3a3;
+
+  --text-onyx: #0a0a0a;
+  --text-primary: #0a0a0a;
+  --text-secondary: #525252;
+  --text-muted: #737373;
+
+  /* Achromatic semantic roles — zero chromatic brand colors */
+  --brand-violet: #171717;
+  --brand-violet-soft: #f5f5f5;
+  --accent: #0a0a0a;
+  --accent-hover: #262626;
+  --accent-soft: #f5f5f5;
+  --accent-ink: #0a0a0a;
+
+  --mint: #e5e5e5;
+  --emerald: #171717;
+  --teal-tag: #171717;
+  --destructive: #e7000b;
+
+  /* Primary filled CTA: Ink Black (#0a0a0a) */
+  --navy: #0a0a0a;
+  --navy-ink: #fafafa;
+
+  /* Whisper-quiet elevation */
+  --shadow-subtle: 0 0 0 1px rgba(23, 23, 23, 0.05), 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+  --shadow-subtle-2: 0 0 0 0 #0a0a0a;
+
+  --radius-cards: 24px;
+  --radius-buttons: 18px;
+  --radius-inputs: 18px;
+  --radius-badges: 18px;
+  --radius-nested: 10px;
+  --radius-small: 6px;
+
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #d4d4d4;
+  --scrollbar-thumb-hover: #a3a3a3;
+  color-scheme: light;
+}
+
+.dark {
+  --color-canvas: #0a0a0a;
+  --color-paper: #141414;
+  --color-surface-alt: #0f0f0f;
+  --color-ink: #fafafa;
+  --color-ink-soft: #e5e5e5;
+  --color-mid-gray: #a3a3a3;
+  --color-hairline: #262626;
+  --color-ember: #ef4444;
+
+  --bg-canvas: #0a0a0a;
+  --bg-surface: #141414;
+  --bg-surface-alt: #0f0f0f;
+  --bg-surface-muted: #1c1c1c;
+  --bg-band: #1a1a1a;
+  --bg-mercury: #262626;
+  --bg-topbar: rgba(15, 15, 15, 0.92);
+
+  --border-hairline: #262626;
+  --border-strong: #383838;
+  --border-fog: #525252;
+
+  --text-onyx: #fafafa;
+  --text-primary: #f5f5f5;
+  --text-secondary: #a3a3a3;
+  --text-muted: #8a8a8a;
+
+  --brand-violet: #fafafa;
+  --brand-violet-soft: #222222;
+  --accent: #fafafa;
+  --accent-hover: #e5e5e5;
+  --accent-soft: #222222;
+  --accent-ink: #fafafa;
+
+  --mint: #262626;
+  --emerald: #fafafa;
+  --teal-tag: #fafafa;
+  --destructive: #ef4444;
+
+  --navy: #fafafa;
+  --navy-ink: #0a0a0a;
+
+  --shadow-subtle: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 1px 3px 0 rgba(0, 0, 0, 0.35);
+
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #2e2e2e;
+  --scrollbar-thumb-hover: #454545;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-display: "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Sometype Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: var(--color-canvas);
+  --color-paper: var(--color-paper);
+  --color-surface-alt: var(--color-surface-alt);
+  --color-ink: var(--color-ink);
+  --color-ink-soft: var(--color-ink-soft);
+  --color-mid-gray: var(--color-mid-gray);
+  --color-hairline: var(--color-hairline);
+  --color-ember: var(--color-ember);
+}
+
+@layer base {
+  html {
+    font-family: "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "ss01" on, "cv11" on;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: hidden;
+    font-size: 14px;
+    line-height: 1.43;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+
+  button, a, input, textarea, select {
+    outline-color: var(--border-strong);
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--border-strong);
+    outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Monochrome surface helpers */
+.ui-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 24px;
+  box-shadow: var(--shadow-subtle);
+}
+
+.dark-fade-panel {
+  background-color: #0a0a0a;
+}
+
+.primary-gradient-text {
+  color: var(--text-onyx);
+}
+
+/* Neutral hairline replacements for legacy conic borders */
+.conic-border-pill {
+  position: relative;
+  display: inline-flex;
+  border-radius: 18px;
+}
+
+.conic-border-card {
+  position: relative;
+  border-radius: 24px;
+  border: 1px solid var(--border-hairline);
+}
+
+.screenshot-shadow {
+  box-shadow: var(--shadow-subtle);
+}
+
+.mono-label {
+  font-family: "Geist", "Inter", ui-sans-serif, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.33;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* Capsule badges — 18px pill geometry */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 18px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* Native off-screen rendering optimization for large lists */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 64px;
+}
+
+/* Smooth swipeable horizontal tab strips on mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+button, a, [role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 639px) {
+  input, textarea, select {
+    font-size: 16px !important;
+  }
+}
+
+/* Chat UI tokens — clinical frosted paper monochrome */
+:root {
+  --wa-header: #fafafa;
+  --wa-header-ink: #0a0a0a;
+  --wa-header-sub: #737373;
+  --wa-accent: #171717;
+  --wa-badge: #171717;
+  --wa-bg: #f5f5f5;
+  --wa-bubble-in: #ffffff;
+  --wa-bubble-out: #171717;
+  --wa-bubble-ink: #0a0a0a;
+  --wa-bubble-out-ink: #fafafa;
+  --wa-bubble-meta: #737373;
+  --wa-bubble-out-meta: rgba(250, 250, 250, 0.7);
+  --wa-tick-read: #fafafa;
+  --wa-composer-bg: #fafafa;
+  --wa-input-bg: #f5f5f5;
+  --wa-date-pill: #ffffff;
+  --wa-date-ink: #737373;
+  --wa-quote-bg: rgba(10, 10, 10, 0.04);
+  --wa-quote-out-bg: rgba(255, 255, 255, 0.12);
+  --wa-row-hover: #f5f5f5;
+  --wa-row-active: #ececec;
+  --wa-pattern-stroke: rgba(10, 10, 10, 0.025);
+}
+
+.dark {
+  --wa-header: #0f0f0f;
+  --wa-header-ink: #fafafa;
+  --wa-header-sub: #a3a3a3;
+  --wa-accent: #fafafa;
+  --wa-badge: #fafafa;
+  --wa-bg: #0a0a0a;
+  --wa-bubble-in: #1a1a1a;
+  --wa-bubble-out: #fafafa;
+  --wa-bubble-ink: #f5f5f5;
+  --wa-bubble-out-ink: #0a0a0a;
+  --wa-bubble-meta: rgba(245, 245, 245, 0.56);
+  --wa-bubble-out-meta: rgba(10, 10, 10, 0.6);
+  --wa-tick-read: #0a0a0a;
+  --wa-composer-bg: #0f0f0f;
+  --wa-input-bg: #1c1c1c;
+  --wa-date-pill: #1a1a1a;
+  --wa-date-ink: #a3a3a3;
+  --wa-quote-bg: rgba(255, 255, 255, 0.06);
+  --wa-quote-out-bg: rgba(10, 10, 10, 0.08);
+  --wa-row-hover: #141414;
+  --wa-row-active: #1f1f1f;
+  --wa-pattern-stroke: rgba(255, 255, 255, 0.025);
+}
+
+.wa-wallpaper {
+  background-color: var(--wa-bg);
+}
+
+.wa-shadow {
+  box-shadow: var(--shadow-subtle);
+}
+
+.wa-tail-in::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -7px;
+  width: 0;
+  height: 0;
+  border-top: 9px solid var(--wa-bubble-in);
+  border-left: 8px solid transparent;
+}
+
+.wa-tail-out::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: -7px;
+  width: 0;
+  height: 0;
+  border-top: 9px solid var(--wa-bubble-out);
+  border-right: 8px solid transparent;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
